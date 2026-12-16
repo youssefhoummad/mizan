@@ -1,0 +1,22 @@
+# build output
+build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# signing material - never commit these
+keys/
+*.jks
+*.keystore
+*.p12
+*.properties
+local.properties
+
+# IDE / OS
+.gradle/
+.idea/
+*.iml
+.DS_Store
+*.log

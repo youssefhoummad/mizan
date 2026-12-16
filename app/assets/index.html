@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#F2B01E">
+<title>ميزان</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="top-right">
+      <div class="brand">ميزان</div>
+      <div class="tol" id="tolChip">±0.3°</div>
+    </div>
+    <div class="top-left">
+      <button class="rbtn" id="btnRotate" aria-label="تدوير الميزان" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <rect x="2.5" y="9" width="19" height="6" rx="3"/><path d="M12 9V5.4M12 15v3.6"/>
+        </svg>
+      </button>
+      <button class="rbtn" id="btnSettings" aria-label="الإعدادات">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h8M16 17h4"/>
+          <circle cx="16" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17" r="2"/>
+        </svg>
+      </button>
+      <button class="rbtn dark" id="btnCalib" aria-label="التصفير">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="12" r="6.4"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+          <path d="M12 2.4v2.6M12 19v2.6M2.4 12h2.6M19 12h2.6"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="stage">
+
+    <section class="mode" data-mode="level">
+      <div class="inst"><canvas id="cvLevel"></canvas></div>
+      <div class="read">
+        <div class="big" id="lvBig">0.0<span class="deg" id="lvUnit">°</span></div>
+        <div class="tag" id="lvTag">مستوٍ</div>
+      </div>
+      <div class="sub" id="lvSub"></div>
+    </section>
+
+    <section class="mode" data-mode="surface">
+      <div class="inst"><canvas id="cvSurface"></canvas></div>
+      <div class="panels">
+        <div class="panel"><div class="plabel">المحور X</div><div class="pval" id="sfX">0.0°</div></div>
+        <div class="panel"><div class="plabel">المحور Y</div><div class="pval" id="sfY">0.0°</div></div>
+      </div>
+      <div class="foot">
+        <div class="foot-num">الإجمالي <b id="sfTotal">0.0°</b></div>
+        <div class="tag" id="sfTag">الزاوية العلوية اليمنى أعلى</div>
+      </div>
+    </section>
+
+    <section class="mode" data-mode="dual">
+      <div class="inst"><canvas id="cvDual"></canvas></div>
+      <div class="panels">
+        <div class="panel"><div class="plabel">المحور الأفقي</div><div class="pval" id="duX">0.0°</div></div>
+        <div class="panel"><div class="plabel">المحور العمودي</div><div class="pval" id="duY">0.0°</div></div>
+      </div>
+      <div class="foot">
+        <div class="foot-num">التفاوت <b id="duTol">±0.3°</b></div>
+        <div class="tag" id="duTag">مستوٍ في المحورين</div>
+      </div>
+    </section>
+
+    <section class="mode" data-mode="angle">
+      <div class="seg" id="angSeg">
+        <button class="segbtn on" data-ref="surface">سطح</button>
+        <button class="segbtn" data-ref="edge">حافة</button>
+      </div>
+      <div class="inst"><canvas id="cvAngle"></canvas></div>
+      <div class="read">
+        <div class="big" id="anBig">0.0<span class="deg">°</span></div>
+        <div class="tag" id="anTag">مستوٍ</div>
+      </div>
+      <div class="sub" id="anSub"></div>
+    </section>
+
+  </main>
+
+  <nav class="nav" id="nav">
+    <button class="tab on" data-mode="level">
+      <span class="ic">
+        <svg class="o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="8" width="19" height="8" rx="4"/><path d="M9 8v8M15 8v8"/></svg>
+        <svg class="f" viewBox="0 0 24 24" fill="currentColor"><rect x="2.5" y="8" width="19" height="8" rx="4"/><circle cx="12" cy="12" r="2.3" fill="#F2B01E"/></svg>
+      </span><span class="lbl">المستوى</span>
+    </button>
+    <button class="tab" data-mode="surface">
+      <span class="ic">
+        <svg class="o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/></svg>
+        <svg class="f" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4" fill="#F2B01E"/></svg>
+      </span><span class="lbl">السطح</span>
+    </button>
+    <button class="tab" data-mode="dual">
+      <span class="ic">
+        <svg class="o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="3" width="19" height="18" rx="3.5"/><path d="M6 12h12M18 6v12"/></svg>
+        <svg class="f" viewBox="0 0 24 24" fill="currentColor"><rect x="2.5" y="3" width="19" height="18" rx="3.5"/><rect x="5.5" y="10.8" width="13" height="2.4" rx="1.2" fill="#F2B01E"/><rect x="16.8" y="5.5" width="2.4" height="13" rx="1.2" fill="#F2B01E"/></svg>
+      </span><span class="lbl">الثنائي</span>
+    </button>
+    <button class="tab" data-mode="angle">
+      <span class="ic">
+        <svg class="o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3.5 18a8.5 8.5 0 0 1 17 0z"/><path d="M12 18l4.5-6"/></svg>
+        <svg class="f" viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 18a8.5 8.5 0 0 1 17 0z"/><path d="M11.2 18L16 11.4l1.6 1.2L12.8 19z" fill="#F2B01E"/></svg>
+      </span><span class="lbl">الزاوية</span>
+    </button>
+  </nav>
+</div>
+
+<div class="page" id="settings">
+  <div class="page-head">
+    <button class="backbtn" id="setBack" aria-label="رجوع">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12h13M12.5 5.5L19 12l-6.5 6.5"/>
+      </svg>
+    </button>
+    <div class="page-title">إعدادات</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">نمط الميزان</div>
+    <div class="card-sub">شكل عرض الشاشة الرئيسية</div>
+    <div class="styles" id="styleRow">
+      <button class="stile on" data-style="tube">
+        <span class="pv"><canvas id="pvTube"></canvas></span>
+        <span class="pvname">أنبوب</span>
+      </button>
+      <button class="stile" data-style="ring">
+        <span class="pv"><canvas id="pvRing"></canvas></span>
+        <span class="pvname">حلقة</span>
+      </button>
+      <button class="stile" data-style="horizon">
+        <span class="pv"><canvas id="pvHorizon"></canvas></span>
+        <span class="pvname">أفق</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">المظهر</div>
+    <div class="card-sub">سمة التطبيق بالكامل</div>
+    <div class="segmented" id="themeSeg">
+      <button data-theme-opt="system" class="on">النظام</button>
+      <button data-theme-opt="light">فاتح</button>
+      <button data-theme-opt="dark">داكن</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">اللغة</div>
+    <div class="card-sub">لغة التطبيق</div>
+    <div class="langrow">
+      <span class="langval">العربية</span>
+      <span class="langnote">العربية هي اللغة المدعومة في هذا الإصدار</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">الوحدات</div>
+    <div class="card-sub">الوحدة المعروضة في القراءة الكبرى</div>
+    <div class="segmented" id="unitSeg">
+      <button data-unit="deg" class="on">°</button>
+      <button data-unit="pct">%</button>
+      <button data-unit="mm">mm/m</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">الدقة</div>
+    <div class="card-sub">عدد المنازل العشرية المعروضة</div>
+    <div class="segmented" id="precSeg">
+      <button data-prec="1">1°</button>
+      <button data-prec="0.1" class="on">0.1°</button>
+      <button data-prec="0.01">0.01°</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">التفاوت <span class="card-val" id="tolVal">±0.3°</span></div>
+    <div class="card-sub">مدى اعتبار السطح مستويًا، وهو نفس الحد الذي يُشعل التنبيه</div>
+    <div class="segmented" id="tolSeg">
+      <button data-tol="0.1">±0.1°</button>
+      <button data-tol="0.3" class="on">±0.3°</button>
+      <button data-tol="0.5">±0.5°</button>
+      <button data-tol="1">±1°</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">التنبيه</div>
+    <div class="card-sub">عند دخول مدى الاستواء</div>
+    <div class="row sw">
+      <div class="rtitle">صوت</div>
+      <button class="switch on" id="swSound"><i></i></button>
+    </div>
+    <div class="row sw">
+      <div class="rtitle">اهتزاز</div>
+      <button class="switch on" id="swVibe"><i></i></button>
+    </div>
+  </div>
+
+  <button class="wide dark" id="btnCalib2">تصفير المرجع</button>
+  <div class="note">ضع الهاتف على السطح، ثم اضغط «تصفير المرجع» ليصبح هذا الوضع هو الاستواء.</div>
+  <div class="build">ميزان 1.3</div>
+</div>
+
+<div class="intro" id="intro">
+  <div class="intro-body">
+    <div class="intro-icon">
+      <svg viewBox="0 0 96 96" fill="none">
+        <rect x="8" y="34" width="80" height="28" rx="14" stroke="currentColor" stroke-width="4"/>
+        <circle cx="48" cy="48" r="9" fill="currentColor"/>
+      </svg>
+    </div>
+    <h1>ميزان</h1>
+    <p>ميزان دقيق يعمل دون إنترنت. أربعة أوضاع:</p>
+    <ul>
+      <li><b>المستوى</b> — أنبوب وفقاعة لقياس ميل واحد.</li>
+      <li><b>السطح</b> — دائرة استواء لسطح بكامله.</li>
+      <li><b>الثنائي</b> — محوران في الوقت نفسه.</li>
+      <li><b>الزاوية</b> — منقلة بالدرجات.</li>
+    </ul>
+    <p class="dim">ضع الهاتف على السطح أو على الحافة. اضغط زر التصفير في الأعلى لتصفير المرجع عند أي وضع.</p>
+    <button class="wide dark" id="introOk">ابدأ</button>
+  </div>
+</div>
+
+<script src="render.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
