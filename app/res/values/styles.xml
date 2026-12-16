@@ -7,5 +7,8 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:colorAccent">#F2B01E</item>
+        <!-- targetSdk 35 draws edge to edge by default on Android 15, which would
+             put the header under the status bar. Opt out; ignored from SDK 36. -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
 </resources>

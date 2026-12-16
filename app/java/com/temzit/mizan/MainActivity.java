@@ -9,13 +9,16 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
-import android.media.AudioManager;
-import android.media.ToneGenerator;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
 import android.os.Build;
+import android.os.VibrationAttributes;
 import android.os.VibratorManager;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.util.Log;
 import android.view.Display;
 import android.view.Surface;
 import android.view.View;
@@ -33,11 +36,16 @@ public class MainActivity extends Activity implements SensorEventListener {
     private final float[] rmat = new float[9];
     // one immutable sample published to the page: no torn reads across threads
     private volatile float[] g = { 0f, 0f, 9.81f };
-    private volatile String sampleStr = "0.0,0.0,9.81";
+    private final float[] dev = { 0f, 0f, 9.81f };   // device frame, for the accelerometer filter
+    private volatile String sampleStr = "";
     private long lastTs = 0;
     private int rotation = Surface.ROTATION_0;
     private Vibrator vib;
-    private ToneGenerator tone;
+    private AudioTrack track;
+    private short[] toneBuf;
+    private static final String TAG = "mizan";
+    // 90 ms of G5, a 5 ms gap, 90 ms of D6 (a fifth up): quiet, short, no edge
+    private static final double TONE_AMP = 0.32 * 32767;
     private volatile String currentPage = "main";
 
     @Override
@@ -80,7 +88,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         readRotation();
         vib = getVib();
-        try { tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 90); } catch (Throwable ignored) { }
+        buildTone();
     }
 
     private Vibrator getVib() {
@@ -104,6 +112,91 @@ public class MainActivity extends Activity implements SensorEventListener {
     public void onConfigurationChanged(Configuration cfg) {
         super.onConfigurationChanged(cfg);
         readRotation();
+    }
+
+    /* ---------- cue tone: a soft two-note sine, built once ---------- */
+    private void buildTone() {
+        try {
+            int sr = 44100, ramp = (int) (sr * 0.008);
+            int n1 = (int) (sr * 0.090), gap = (int) (sr * 0.005), n2 = (int) (sr * 0.090);
+            short[] b = new short[n1 + gap + n2];
+            writeNote(b, 0, n1, 784.0, ramp, sr);
+            writeNote(b, n1 + gap, n2, 1175.0, ramp, sr);
+            toneBuf = b;
+            track = new AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build())
+                    .setAudioFormat(new AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sr)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build())
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(b.length * 2)
+                    .build();
+            track.write(b, 0, b.length);
+            Log.i(TAG, "tone ready, " + b.length + " samples");
+        } catch (Throwable t) {
+            track = null;
+            Log.e(TAG, "tone build failed: " + t);
+        }
+    }
+
+    private void writeNote(short[] b, int off, int n, double f, int ramp, int sr) {
+        for (int i = 0; i < n; i++) {
+            double env = 1.0;
+            if (i < ramp) env = 0.5 - 0.5 * Math.cos(Math.PI * i / (double) ramp);
+            else if (i >= n - ramp) env = 0.5 - 0.5 * Math.cos(Math.PI * (n - i) / (double) ramp);
+            b[off + i] = (short) Math.round(TONE_AMP * env * Math.sin(2 * Math.PI * f * i / sr));
+        }
+    }
+
+    private void playTone() {
+        try {
+            if (track == null) buildTone();
+            if (track == null) { Log.e(TAG, "tone: no track"); return; }
+            track.stop();
+            track.setPlaybackHeadPosition(0);
+            track.play();
+            Log.i(TAG, "tone played");
+        } catch (Throwable t) {
+            Log.e(TAG, "tone failed: " + t);
+        }
+    }
+
+    /* ---------- haptics ---------- */
+    private void logVibrator(Vibrator v) {
+        try {
+            Log.i(TAG, "vib hasVibrator=" + v.hasVibrator()
+                    + " amp=" + (Build.VERSION.SDK_INT >= 26 && v.hasAmplitudeControl())
+                    + " sdk=" + Build.VERSION.SDK_INT);
+        } catch (Throwable t) {
+            Log.e(TAG, "vib describe failed: " + t);
+        }
+    }
+
+    // explicit amplitude, alarm usage: MIUI drops "touch" haptics from apps
+    private void playHaptic(long[] timings, int[] amps, int repeat) {
+        try {
+            if (vib == null) vib = getVib();
+            if (vib == null) { Log.e(TAG, "vib: no service"); return; }
+            if (!vib.hasVibrator()) { logVibrator(vib); Log.e(TAG, "vib: hasVibrator false"); return; }
+            logVibrator(vib);
+            if (Build.VERSION.SDK_INT >= 33) {
+                vib.vibrate(VibrationEffect.createWaveform(timings, amps, repeat),
+                        VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM));
+            } else if (Build.VERSION.SDK_INT >= 26) {
+                vib.vibrate(VibrationEffect.createWaveform(timings, amps, repeat),
+                        new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
+            } else {
+                vib.vibrate(timings, repeat);
+            }
+            Log.i(TAG, "vib fired alarm-usage waveform");
+        } catch (Throwable t) {
+            Log.e(TAG, "vib failed: " + t);
+        }
     }
 
     @Override
@@ -159,10 +252,10 @@ public class MainActivity extends Activity implements SensorEventListener {
             lastTs = ts;
             float a = dt / (dt + 0.05f);
             if (a > 0.9f) a = 0.9f;
-            float[] cur = g;
-            publish(displayFrame(cur[0] + (x - cur[0]) * a,
-                                 cur[1] + (y - cur[1]) * a,
-                                 cur[2] + (z - cur[2]) * a));
+            dev[0] += (x - dev[0]) * a;
+            dev[1] += (y - dev[1]) * a;
+            dev[2] += (z - dev[2]) * a;
+            publish(displayFrame(dev[0], dev[1], dev[2]));
         }
     }
 
@@ -177,7 +270,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     @Override
     protected void onDestroy() {
-        if (tone != null) { tone.release(); tone = null; }
+        if (track != null) { try { track.release(); } catch (Throwable ignored) { } track = null; }
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();
     }
@@ -205,16 +298,13 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
 
         @JavascriptInterface
-        public void vibrate(int ms) {
-            try {
-                if (vib == null) vib = getVib();
-                if (vib == null || !vib.hasVibrator()) return;
-                if (Build.VERSION.SDK_INT >= 26) {
-                    vib.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
-                } else {
-                    vib.vibrate(ms);
-                }
-            } catch (Throwable t) { }
+        public void vibrate() {
+            playHaptic(new long[] { 0, 90, 70, 90 }, new int[] { 0, 255, 0, 255 }, -1);
+        }
+
+        @JavascriptInterface
+        public void tick() {
+            playHaptic(new long[] { 0, 14 }, new int[] { 0, 160 }, -1);
         }
 
         @JavascriptInterface
@@ -246,15 +336,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         @JavascriptInterface
         public void beep() {
-            try {
-                if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 90);
-                if (!tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120)) {
-                    // the generator can go stale after the stream changes; rebuild once
-                    try { tone.release(); } catch (Throwable ignored) { }
-                    tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 90);
-                    tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120);
-                }
-            } catch (Throwable t) { }
+            playTone();
         }
 
         @JavascriptInterface

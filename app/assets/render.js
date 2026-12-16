@@ -122,7 +122,9 @@
 
     // graduations (yellow accent marks at the tolerance band)
     var cx = W / 2, half = W / 2 - r;
-    var bandPx = Math.max(14, (tol / SPAN) * half);
+    // the mark sits exactly where the bubble centre is at that tilt: same
+    // TRAVEL fraction the bubble uses, so a tolerance is a place, not a guess
+    var bandPx = (tol / SPAN) * TRAVEL * half;
     c.lineCap = 'round';
     [-1, 1].forEach(function (s) {
       var x = cx + s * bandPx;

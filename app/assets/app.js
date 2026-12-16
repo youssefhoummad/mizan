@@ -141,7 +141,7 @@
       S.armed = false;
       if (window.Android) {
         if (S.sound && Android.beep) Android.beep();
-        if (S.vibe && Android.vibrate) Android.vibrate(40);
+        if (S.vibe && Android.vibrate) Android.vibrate();
       }
     } else if (!S.armed && r > S.tol + REARM) {
       S.armed = true;
@@ -160,7 +160,7 @@
   function calibrate() {
     if (S.g) setRef(S.g.x, S.g.y, S.g.z);
     if (window.Android) {
-      if (Android.vibrate) Android.vibrate(18);
+      if (Android.tick) Android.tick();
       if (Android.toast) Android.toast('تم تصفير المرجع');
     }
     update(now());
@@ -184,10 +184,10 @@
   function unitParts(v) {
     var past = Math.abs(v) > MAX_UNIT_DEG;
     if (S.unit === 'pct') {
-      return { main: past ? '—' : num(Math.tan(v * D2R) * 100, decimals()), suf: '%', wide: false, sec: [degTxt(v), mmTxt(v)] };
+      return { main: past ? '—' : num(Math.tan(v * D2R) * 100, decimals()), suf: past ? '' : '%', wide: false, sec: [degTxt(v), mmTxt(v)] };
     }
     if (S.unit === 'mm') {
-      return { main: past ? '—' : num(Math.tan(v * D2R) * 1000, dMm()), suf: 'mm/m', wide: true, sec: [degTxt(v), pctTxt(v)] };
+      return { main: past ? '—' : num(Math.tan(v * D2R) * 1000, dMm()), suf: past ? '' : 'mm/m', wide: true, sec: [degTxt(v), pctTxt(v)] };
     }
     return { main: num(v, decimals()), suf: '°', wide: false, sec: [mmTxt(v), pctTxt(v)] };
   }
@@ -230,7 +230,7 @@
     var u = unitParts(S.vial);
     return {
       big: u.main, suf: u.suf, wide: u.wide,
-      tag: Math.abs(rnd(S.vial, decimals())) <= S.tol ? 'مستوٍ' : edgeCue(S.vial, S.vert),
+      tag: S.isLevel ? 'مستوٍ' : edgeCue(S.vial, S.vert),
       sub: '', sec: u.sec
     };
   }
@@ -246,10 +246,27 @@
         '</span> · التفاوت <span dir="ltr">' + tolStr() + '</span>'
       : o.sub;
 
+    // with no live reading every screen says so: a stale number is worse than none
+    if (S.noData) {
+      $id('sfX').textContent = '—';
+      $id('sfY').textContent = '—';
+      $id('sfTotal').textContent = '—';
+      $id('sfTag').textContent = o.tag;
+      $id('duX').textContent = '—';
+      $id('duY').textContent = '—';
+      $id('duTol').textContent = tolStr();
+      $id('duTag').textContent = o.tag;
+      $id('anBig').innerHTML = '—';
+      $id('anTag').textContent = o.tag;
+      $id('anSub').innerHTML = o.sub;
+      $id('tolChip').textContent = tolStr();
+      return;
+    }
+
     var r = S.roll, p = S.pitch;
     $id('sfX').textContent = degTxt(r);
     $id('sfY').textContent = degTxt(p);
-    $id('sfTotal').textContent = degTxt(S.fromFlat);
+    $id('sfTotal').textContent = degTxt(Math.min(S.fromFlat, 180 - S.fromFlat));
     $id('sfTag').textContent = cornerCue(r, p);
 
     $id('duX').textContent = degTxt(r);
@@ -257,7 +274,7 @@
     $id('duTol').textContent = tolStr();
     $id('duTag').textContent = S.levelBoth ? 'مستوٍ في المحورين' : cornerCue(r, p);
 
-    var ang = S.dialAngle;
+    var ang = rnd(S.dialAngle, decimals());
     $id('anBig').innerHTML = num(ang, decimals()) + '<span class="deg">°</span>';
     var near = Math.min(Math.abs(ang), Math.abs(180 - ang));
     $id('anTag').textContent = near <= S.tol ? (S.angRef === 'surface' ? 'سطح مستوٍ' : 'حافة عمودية') : 'مائل';
@@ -312,7 +329,7 @@
     b.innerHTML = v
       ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="19" rx="3"/><path d="M9 12H5.4M15 12h3.6"/></svg>'
       : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2.5" y="9" width="19" height="6" rx="3"/><path d="M12 9V5.4M12 15v3.6"/></svg>';
-    if (window.Android && Android.vibrate) Android.vibrate(12);
+    if (window.Android && Android.tick) Android.tick();
     if (window.MizanRender) window.MizanRender.resize();
     paintText();
   }
@@ -399,7 +416,7 @@
     });
     $id('swVibe').addEventListener('click', function () {
       S.vibe = !S.vibe; save('vibe', S.vibe ? '1' : '0'); this.classList.toggle('on', S.vibe);
-      if (S.vibe && window.Android && Android.vibrate) Android.vibrate(20);
+      if (S.vibe && window.Android && Android.vibrate) Android.vibrate();
     });
     $id('introOk').addEventListener('click', function () {
       $id('intro').classList.remove('on');
