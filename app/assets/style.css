@@ -4,7 +4,7 @@
 
 :root{
   --ink:#14100A;
-  --sub:rgba(20,16,10,.62);
+  --sub:rgba(20,16,10,.66);
   --face:#1B1916;
   --onface:#FFE9A8;
   --panel:rgba(90,58,0,.13);
@@ -96,10 +96,19 @@ body{
 .foot-num{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}
 .foot-num b{font-weight:700;color:var(--ink)}
 
-.seg{flex:0 0 auto;align-self:flex-start;display:flex;background:var(--panel);border-radius:999px;padding:4px;margin:6px 0 0}
-.segbtn{border:0;background:none;font-family:inherit;font-size:14px;font-weight:600;color:var(--sub);
-  padding:8px 20px;border-radius:999px}
-.segbtn.on{background:var(--face);color:var(--onface)}
+/* one pill control, two placements: the in-screen segment (.seg) and the
+   settings rows (.segmented). Only the background and the padding differ. */
+.seg,.segmented{display:flex;border-radius:999px;padding:4px}
+.seg{flex:0 0 auto;align-self:flex-start;background:var(--panel);margin:6px 0 0}
+.segbtn,.segmented button{flex:1;border:0;background:none;font-family:inherit;font-size:14px;
+  font-weight:600;color:var(--sub);border-radius:999px;font-variant-numeric:tabular-nums;position:relative}
+.segbtn{flex:0 0 auto;padding:8px 20px}
+.segbtn.on,.segmented button.on{background:var(--face)}
+.segbtn.on{color:var(--onface)}
+/* the pill stays the same size; the touch target reaches 48dp */
+.segbtn::after,.segmented button::after{content:'';position:absolute;inset:-9px 0}
+.switch::after{content:'';position:absolute;inset:-10px -12px}
+.switch{position:relative}
 
 /* ---------- nav ---------- */
 .nav{flex:0 0 auto;align-self:center;display:flex;align-items:center;gap:2px;
@@ -145,10 +154,9 @@ body{
 .stile.on{background:var(--face);border-color:var(--accent)}
 .stile.on .pvname{color:var(--onface)}
 
-.segmented{display:flex;background:var(--panel2);border-radius:999px;padding:4px;margin-top:14px}
-.segmented button{flex:1;border:0;background:none;font-family:inherit;font-size:14px;font-weight:600;
-  color:var(--sub);padding:11px 6px;border-radius:999px;font-variant-numeric:tabular-nums}
-.segmented button.on{background:var(--face);color:var(--accent)}
+.segmented{background:var(--panel2);margin-top:14px}
+.segmented button{padding:11px 6px}
+.segmented button.on{color:var(--accent)}
 
 .langrow{display:flex;align-items:center;justify-content:space-between;margin-top:14px;gap:10px}
 .langval{font-size:15px;font-weight:600}

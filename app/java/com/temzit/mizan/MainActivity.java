@@ -3,11 +3,11 @@ package com.temzit.mizan;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.res.Configuration;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
-import android.hardware.SensorManager;
 import android.hardware.SensorManager;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
@@ -16,7 +16,8 @@ import android.os.VibratorManager;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.util.Log;
+import android.view.Display;
+import android.view.Surface;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -30,12 +31,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     private SensorManager sm;
     private Sensor grav, accel, rotv;
     private final float[] rmat = new float[9];
-    private volatile float gx = 0f, gy = 0f, gz = 9.81f;
-    private volatile boolean hasGravity = false;
+    // one immutable sample published to the page: no torn reads across threads
+    private volatile float[] g = { 0f, 0f, 9.81f };
+    private volatile String sampleStr = "0.0,0.0,9.81";
     private long lastTs = 0;
+    private int rotation = Surface.ROTATION_0;
     private Vibrator vib;
     private ToneGenerator tone;
-    private volatile String page = "main";
+    private volatile String currentPage = "main";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -74,8 +77,8 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (rotv == null) rotv = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
             grav = sm.getDefaultSensor(Sensor.TYPE_GRAVITY);
             accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-            hasGravity = grav != null;
         }
+        readRotation();
         vib = getVib();
         try { tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 90); } catch (Throwable ignored) { }
     }
@@ -90,20 +93,52 @@ public class MainActivity extends Activity implements SensorEventListener {
         } catch (Throwable t) { return null; }
     }
 
+    private void readRotation() {
+        try {
+            Display d = getWindowManager().getDefaultDisplay();
+            rotation = d.getRotation();
+        } catch (Throwable t) { rotation = Surface.ROTATION_0; }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration cfg) {
+        super.onConfigurationChanged(cfg);
+        readRotation();
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        readRotation();
         if (sm != null) {
             if (rotv != null) sm.registerListener(this, rotv, SensorManager.SENSOR_DELAY_GAME);
-            else if (hasGravity) sm.registerListener(this, grav, SensorManager.SENSOR_DELAY_GAME);
+            else if (grav != null) sm.registerListener(this, grav, SensorManager.SENSOR_DELAY_GAME);
             else if (accel != null) sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME);
         }
+        if (web != null) web.onResume();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         if (sm != null) sm.unregisterListener(this);
+        if (web != null) web.onPause();
+    }
+
+    // the reading is always in the frame the user sees: a forced landscape or a
+    // multi-window layout turns the screen, and the axes have to turn with it
+    private float[] displayFrame(float x, float y, float z) {
+        switch (rotation) {
+            case Surface.ROTATION_90:  return new float[] { y, -x, z };
+            case Surface.ROTATION_180: return new float[] { -x, -y, z };
+            case Surface.ROTATION_270: return new float[] { -y, x, z };
+            default:                   return new float[] { x, y, z };
+        }
+    }
+
+    private void publish(float[] v) {
+        g = v;
+        sampleStr = v[0] + "," + v[1] + "," + v[2];
     }
 
     @Override
@@ -114,10 +149,9 @@ public class MainActivity extends Activity implements SensorEventListener {
             // fused, low-latency orientation: gravity vector in device frame = 3rd row of R
             SensorManager.getRotationMatrixFromVector(rmat, e.values);
             // gravity in device frame = R^T * (0,0,9.81) = third ROW of R (was wrongly the third column)
-            float ax = rmat[6] * 9.81f, ay = rmat[7] * 9.81f, az = rmat[8] * 9.81f;
-            gx = ax; gy = ay; gz = az;
+            publish(displayFrame(rmat[6] * 9.81f, rmat[7] * 9.81f, rmat[8] * 9.81f));
         } else if (type == Sensor.TYPE_GRAVITY) {
-            gx = x; gy = y; gz = z;
+            publish(displayFrame(x, y, z));
         } else {
             // low-pass filter the accelerometer: time-based smoothing, no drift while still
             long ts = e.timestamp;
@@ -125,15 +159,16 @@ public class MainActivity extends Activity implements SensorEventListener {
             lastTs = ts;
             float a = dt / (dt + 0.05f);
             if (a > 0.9f) a = 0.9f;
-            gx += (x - gx) * a;
-            gy += (y - gy) * a;
-            gz += (z - gz) * a;
+            float[] cur = g;
+            publish(displayFrame(cur[0] + (x - cur[0]) * a,
+                                 cur[1] + (y - cur[1]) * a,
+                                 cur[2] + (z - cur[2]) * a));
         }
     }
 
     @Override
     public void onBackPressed() {
-        if ("settings".equals(page)) {
+        if ("settings".equals(currentPage)) {
             web.evaluateJavascript("window.MizanBack && MizanBack()", null);
             return;
         }
@@ -143,6 +178,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override
     protected void onDestroy() {
         if (tone != null) { tone.release(); tone = null; }
+        if (web != null) { web.destroy(); web = null; }
         super.onDestroy();
     }
 
@@ -152,21 +188,33 @@ public class MainActivity extends Activity implements SensorEventListener {
     private class Bridge {
         @JavascriptInterface
         public String sample() {
-            return gx + "," + gy + "," + gz;
+            return sampleStr;
+        }
+
+        @JavascriptInterface
+        public boolean hasSensor() {
+            return rotv != null || grav != null || accel != null;
+        }
+
+        @JavascriptInterface
+        public String version() {
+            try {
+                PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return pi.versionName == null ? "" : pi.versionName;
+            } catch (Throwable t) { return ""; }
         }
 
         @JavascriptInterface
         public void vibrate(int ms) {
             try {
                 if (vib == null) vib = getVib();
-                if (vib == null || !vib.hasVibrator()) { Log.d("mizan", "vibrate: no vibrator"); return; }
+                if (vib == null || !vib.hasVibrator()) return;
                 if (Build.VERSION.SDK_INT >= 26) {
                     vib.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
                 } else {
                     vib.vibrate(ms);
                 }
-                Log.d("mizan", "vibrate " + ms + "ms");
-            } catch (Throwable t) { Log.d("mizan", "vibrate failed: " + t); }
+            } catch (Throwable t) { }
         }
 
         @JavascriptInterface
@@ -194,21 +242,19 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
 
         @JavascriptInterface
-        public void setPage(String p) { page = p; }
+        public void setPage(String p) { currentPage = p; }
 
         @JavascriptInterface
         public void beep() {
             try {
                 if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 90);
-                boolean ok = tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120);
-                if (!ok) {
+                if (!tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120)) {
                     // the generator can go stale after the stream changes; rebuild once
                     try { tone.release(); } catch (Throwable ignored) { }
                     tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 90);
-                    ok = tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120);
+                    tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120);
                 }
-                Log.d("mizan", "beep " + (ok ? "ok" : "refused"));
-            } catch (Throwable t) { Log.d("mizan", "beep failed: " + t); }
+            } catch (Throwable t) { }
         }
 
         @JavascriptInterface

@@ -13,6 +13,7 @@ TARGET_SDK="${TARGET_SDK:-35}"
 
 [ -x "$BT/aapt2" ] || { echo "aapt2 not found in $BT (set ANDROID_BUILD_TOOLS)" >&2; exit 1; }
 [ -f "$ANDROID_JAR" ] || { echo "android.jar not found at $ANDROID_JAR (set ANDROID_JAR)" >&2; exit 1; }
+command -v zip >/dev/null || { echo "zip is required (apt install zip)" >&2; exit 1; }
 
 OUT=build
 rm -rf "$OUT"
@@ -27,7 +28,7 @@ APK="$OUT/mizan-${VERSION:-dev}.apk"
   --min-sdk-version "$MIN_SDK" --target-sdk-version "$TARGET_SDK" \
   -A app/assets --auto-add-overlay
 
-javac -source 8 -target 8 -nowarn -classpath "$ANDROID_JAR" -d "$OUT/classes" \
+javac -encoding UTF-8 -source 8 -target 8 -nowarn -classpath "$ANDROID_JAR" -d "$OUT/classes" \
   $(find app/java "$OUT/gen" -name '*.java')
 
 "$BT/d8" --lib "$ANDROID_JAR" --min-api "$MIN_SDK" --output "$OUT/dex" \

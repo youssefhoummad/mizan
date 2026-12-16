@@ -10,6 +10,13 @@
   function inkCol() { return DARK ? '#F7F1E2' : '#14100A'; }
   function faintCol(a) { return DARK ? 'rgba(247,241,226,' + a + ')' : 'rgba(20,16,10,' + a + ')'; }
 
+  // shadow -> paint -> clear shadow, the idiom every glass frame uses
+  function withShadow(c, col, blur, oy, fn) {
+    c.shadowColor = col; c.shadowBlur = blur; c.shadowOffsetY = oy;
+    fn();
+    c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0;
+  }
+
   function rr(c, x, y, w, h, r) {
     c.beginPath();
     c.moveTo(x + r, y);
@@ -76,16 +83,14 @@
     c.save();
     c.translate(0, oy || 0);
     // drop shadow
-    c.shadowColor = sh(.42);
-    c.shadowBlur = small ? 12 : 22;
-    c.shadowOffsetY = small ? 5 : 9;
-    rr(c, pad, pad, W - pad * 2, H - pad * 2, r - pad);
-    var g0 = c.createLinearGradient(0, pad, 0, H - pad);
-    g0.addColorStop(0, 'rgba(255,255,255,.62)');
-    g0.addColorStop(.45, 'rgba(255,255,255,.26)');
-    g0.addColorStop(1, 'rgba(255,250,235,.20)');
-    c.fillStyle = g0; c.fill();
-    c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0;
+    withShadow(c, sh(.42), small ? 12 : 22, small ? 5 : 9, function () {
+      rr(c, pad, pad, W - pad * 2, H - pad * 2, r - pad);
+      var g0 = c.createLinearGradient(0, pad, 0, H - pad);
+      g0.addColorStop(0, 'rgba(255,255,255,.62)');
+      g0.addColorStop(.45, 'rgba(255,255,255,.26)');
+      g0.addColorStop(1, 'rgba(255,250,235,.20)');
+      c.fillStyle = g0; c.fill();
+    });
 
     // glass rim
     c.lineWidth = 1.6; c.strokeStyle = 'rgba(255,255,255,.72)'; c.stroke();
@@ -146,19 +151,34 @@
   }
 
   /* ================= BULLSEYE ================= */
-  function bullseye(c, W, H, roll, pitch, tol, maxR) {
+  // the vial, in whichever orientation: turned a quarter, the canvas turns with it
+  function tubeIn(t, val, tol, vert) {
+    if (vert) {
+      var vw = Math.min(66, t.w * .8), vh = t.h - 8;
+      t.c.save();
+      t.c.translate(t.w / 2 + vw / 2, (t.h - vh) / 2);
+      t.c.rotate(Math.PI / 2);
+      tube(t.c, vh, vw, -val, tol, false, 0);
+      t.c.restore();
+    } else {
+      var th = Math.min(66, t.h * .8);
+      tube(t.c, t.w, th, val, tol, false, (t.h - th) / 2);
+    }
+  }
+
+  function bullseye(c, W, H, roll, pitch, maxR) {
     var cx = W / 2, cy = H / 2, R = Math.min(maxR || 1e5, Math.min(W, H) / 2 - 4);
     c.save();
-    c.shadowColor = sh(.45); c.shadowBlur = 26; c.shadowOffsetY = 12;
-    c.beginPath(); c.arc(cx, cy, R, 0, 7);
-    var rim = c.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
-    rim.addColorStop(0, '#F8D983');
-    rim.addColorStop(.30, '#C98F12');
-    rim.addColorStop(.58, '#E8B53F');
-    rim.addColorStop(.80, '#A8720A');
-    rim.addColorStop(1, '#8C5C06');
-    c.fillStyle = rim; c.fill();
-    c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0;
+    withShadow(c, sh(.45), 26, 12, function () {
+      c.beginPath(); c.arc(cx, cy, R, 0, 7);
+      var rim = c.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+      rim.addColorStop(0, '#F8D983');
+      rim.addColorStop(.30, '#C98F12');
+      rim.addColorStop(.58, '#E8B53F');
+      rim.addColorStop(.80, '#A8720A');
+      rim.addColorStop(1, '#8C5C06');
+      c.fillStyle = rim; c.fill();
+    });
 
     // glass body
     var Ri = R * .93;
@@ -216,14 +236,14 @@
     c.save();
     var pad = 16, vt = 46, gap = 14;
     var fw = W - 8, fh = Math.min(H - 8, 186), fx = 4, fy = (H - fh) / 2;
-    c.shadowColor = sh(.45); c.shadowBlur = 22; c.shadowOffsetY = 10;
-    rr(c, fx, fy, fw, fh, 30);
-    var fg = c.createLinearGradient(0, fy, 0, fy + fh);
-    fg.addColorStop(0, '#2C2926');
-    fg.addColorStop(.55, '#1B1916');
-    fg.addColorStop(1, '#121110');
-    c.fillStyle = fg; c.fill();
-    c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0;
+    withShadow(c, sh(.45), 22, 10, function () {
+      rr(c, fx, fy, fw, fh, 30);
+      var fg = c.createLinearGradient(0, fy, 0, fy + fh);
+      fg.addColorStop(0, '#2C2926');
+      fg.addColorStop(.55, '#1B1916');
+      fg.addColorStop(1, '#121110');
+      c.fillStyle = fg; c.fill();
+    });
     c.strokeStyle = 'rgba(255,255,255,.09)'; c.lineWidth = 1.4; c.stroke();
 
     // vertical tube on the left inside edge
@@ -241,7 +261,7 @@
   }
 
   /* ================= DIAL ================= */
-  function dial(c, W, H, angle, tol) {
+  function dial(c, W, H, angle) {
     var cx = W / 2, cy = H - 34, R = Math.min(W / 2 - 6, H - 46) - 4;
     c.save();
     c.shadowColor = sh(.45); c.shadowBlur = 24; c.shadowOffsetY = 10;
@@ -377,24 +397,16 @@
         t.c.clearRect(0, 0, t.w, t.h);
         if (S.style === 'ring') {
           var rr0 = Math.min(t.w, t.h) * .46;
-          bullseye(t.c, t.w, t.h, S.tilt, 0, S.tol, rr0);
+          bullseye(t.c, t.w, t.h, S.tilt, 0, rr0);
         } else if (S.style === 'horizon') {
           horizon(t.c, t.w, t.h, S.tilt, S.tol);
-        } else if (S.vert) {
-          var vw = Math.min(66, t.w * .8), vh = t.h - 8;
-          t.c.save();
-          t.c.translate(t.w / 2 + vw / 2, (t.h - vh) / 2);
-          t.c.rotate(Math.PI / 2);
-          tube(t.c, vh, vw, -S.tilt, S.tol, false, 0);
-          t.c.restore();
         } else {
-          var th = Math.min(66, t.h * .8);
-          tube(t.c, t.w, th, S.tilt, S.tol, false, (t.h - th) / 2);
+          tubeIn(t, S.tilt, S.tol, S.vert);
         }
       }
     } else if (S.mode === 'surface') {
       t = fit('cvSurface');
-      if (t) { t.c.clearRect(0, 0, t.w, t.h); bullseye(t.c, t.w, t.h, S.roll, S.pitch, S.tol); }
+      if (t) { t.c.clearRect(0, 0, t.w, t.h); bullseye(t.c, t.w, t.h, S.roll, S.pitch); }
     } else if (S.mode === 'dual') {
       t = fit('cvDual');
       if (t) { t.c.clearRect(0, 0, t.w, t.h); dual(t.c, t.w, t.h, S.roll, S.pitch, S.tol); }
@@ -402,9 +414,7 @@
       t = fit('cvAngle');
       if (t) {
         t.c.clearRect(0, 0, t.w, t.h);
-        var a = S.angRef === 'surface' ? S.flat : Math.max(0, Math.min(180, 90 - S.pitch));
-        if (S.angRef === 'surface' && S.az < 0) a = 180 - a;
-        dial(t.c, t.w, t.h, a, S.tol);
+        dial(t.c, t.w, t.h, S.dialAngle);
       }
     }
   }
@@ -412,7 +422,7 @@
   function preview(kind, el) {
     if (!el) return;
     var box = el.parentElement.getBoundingClientRect();
-    var w = Math.max(40, Math.min(140, box.width || 90)), h = Math.max(30, box.height || 58);
+    var w = Math.max(40, box.width || 90), h = Math.max(30, box.height || 58);
     var dpr = Math.min(window.devicePixelRatio || 1, 3);
     el.width = Math.round(w * dpr); el.height = Math.round(h * dpr);
     el.style.width = '100%'; el.style.height = h + 'px';
@@ -423,7 +433,7 @@
       var th = Math.min(h * .52, 30);
       tube(c, w, th, 0.9, .3, true, (h - th) / 2);
     } else if (kind === 'ring') {
-      bullseye(c, w, h, 1.1, .5, .3, Math.min(w, h) * .46);
+      bullseye(c, w, h, 1.1, .5, Math.min(w, h) * .46);
     } else {
       horizon(c, w, h, 3.4, .3, true);
     }
